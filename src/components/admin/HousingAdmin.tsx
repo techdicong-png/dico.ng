@@ -14,8 +14,8 @@ const naira = (n: number) => (n < 0 ? '-₦' : '₦') + Math.abs(n).toLocaleStri
 const one = (x: any) => (Array.isArray(x) ? x[0] : x)
 
 const EMPTY_P = { name: '', state: '', lga: '', description: '', status: 'planned', landSize: '', designSummary: '', buildingsCount: '', constructionSize: '', purpose: '', startDate: '', completionDate: '', drawingsUrl: '', isPublished: false }
-const EMPTY_C = { code: '', title: '', design: '', size: '', category: '', volume: '', requirements: '', projectId: '', projectName: '', state: '', lga: '', durationDays: '', contractValue: '', paymentDays: '30', slots: '1', paymentTerms: '', isPublished: false, materialsText: '' }
-const EMPTY_M = { id: '', name: '', state: '', phone: '', bankName: '', accountNumber: '', accountName: '', logisticsFee: '0', deliveryPercent: '0', isActive: true, pricesText: '' }
+const EMPTY_C = { milestonesText: '', code: '', title: '', design: '', size: '', category: '', volume: '', requirements: '', projectId: '', projectName: '', state: '', lga: '', durationDays: '', contractValue: '', paymentDays: '30', slots: '1', paymentTerms: '', isPublished: false, materialsText: '' }
+const EMPTY_M = { loginEmail: '', id: '', name: '', state: '', phone: '', bankName: '', accountNumber: '', accountName: '', logisticsFee: '0', deliveryPercent: '0', isActive: true, pricesText: '' }
 
 export function HousingAdmin() {
   const [tab, setTab] = useState<'orders' | 'projects' | 'contracts' | 'merchants'>('orders')
@@ -24,6 +24,7 @@ export function HousingAdmin() {
   const [merchants, setMerchants] = useState<any[]>([])
   const [projects, setProjects] = useState<any[]>([])
   const [p, setP] = useState({ ...EMPTY_P })
+  const [rv, setRv] = useState<Record<string, { deduction: string; reason: string; note: string; reference: string }>>({})
   const [c, setC] = useState({ ...EMPTY_C })
   const [m, setM] = useState({ ...EMPTY_M })
   const [busy, setBusy] = useState(false)
@@ -53,7 +54,7 @@ export function HousingAdmin() {
       code: c.code, title: c.title, design: c.design, size: c.size, category: c.category, volume: c.volume, requirements: c.requirements, projectId: c.projectId, projectName: c.projectName, state: c.state, lga: c.lga,
       durationDays: parseInt(c.durationDays, 10), contractValue: parseInt(c.contractValue, 10),
       paymentDaysAfterCompletion: parseInt(c.paymentDays, 10), paymentTerms: c.paymentTerms, slots: parseInt(c.slots, 10),
-      isPublished: c.isPublished, materialsText: c.materialsText,
+      isPublished: c.isPublished, materialsText: c.materialsText, milestonesText: c.milestonesText,
     }, c.isPublished ? 'Contract saved and published' : 'Contract saved (not published)')
     if (ok) setC({ ...EMPTY_C })
   }
@@ -63,6 +64,7 @@ export function HousingAdmin() {
       code: k.code, title: k.title, design: k.design ?? '', size: k.size ?? '', category: k.category ?? '', volume: k.volume ?? '', requirements: k.requirements ?? '', projectId: k.project_id ?? '', projectName: pr?.name ?? '', state: pr?.state ?? '', lga: pr?.lga ?? '',
       durationDays: String(k.duration_days), contractValue: String(k.contract_value), paymentDays: String(k.payment_days_after_completion), slots: String(k.slots),
       paymentTerms: k.payment_terms ?? '', isPublished: k.is_published,
+      milestonesText: [...(k.contract_milestones ?? [])].sort((a: any, b: any) => a.position - b.position).map((x: any) => `${x.name}, ${x.percent}`).join('\n'),
       materialsText: (k.contract_materials ?? []).map((x: any) => `${one(x.materials)?.name}, ${one(x.materials)?.unit}, ${x.quantity}`).join('\n'),
     })
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -88,17 +90,21 @@ export function HousingAdmin() {
     e.preventDefault()
     const ok = await post('/api/admin/housing/merchants', {
       id: m.id || undefined, name: m.name, state: m.state, phone: m.phone, bankName: m.bankName, accountNumber: m.accountNumber, accountName: m.accountName,
-      logisticsFee: parseInt(m.logisticsFee, 10) || 0, deliveryPercent: parseFloat(m.deliveryPercent) || 0, isActive: m.isActive, pricesText: m.pricesText,
+      logisticsFee: parseInt(m.logisticsFee, 10) || 0, deliveryPercent: parseFloat(m.deliveryPercent) || 0, isActive: m.isActive, pricesText: m.pricesText, loginEmail: m.loginEmail,
     }, 'Merchant saved')
     if (ok) setM({ ...EMPTY_M })
   }
   const editMerchant = (x: any) => {
     setM({
       id: x.id, name: x.name, state: x.state, phone: x.phone ?? '', bankName: x.bank_name ?? '', accountNumber: x.account_number ?? '', accountName: x.account_name ?? '',
-      logisticsFee: String(x.logistics_fee), deliveryPercent: String(x.delivery_percent), isActive: x.is_active,
+      loginEmail: one(x.users)?.email ?? '', logisticsFee: String(x.logistics_fee), deliveryPercent: String(x.delivery_percent), isActive: x.is_active,
       pricesText: (x.merchant_prices ?? []).map((p: any) => `${one(p.materials)?.name}, ${p.unit_price}`).join('\n'),
     })
     window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  async function milestoneAction(id: string, body: object, ok: string) {
+    await post(`/api/admin/housing/milestones/${id}`, body, ok)
   }
 
   async function orderAction(o: any, action: 'confirm' | 'preparing' | 'dispatched' | 'delivered' | 'reject') {
@@ -132,6 +138,43 @@ export function HousingAdmin() {
                 <Badge variant={o.status === 'awaiting_confirmation' ? 'default' : 'secondary'}>{o.status.replace('_', ' ')}</Badge>
               </div>
               <p className="text-xs text-ink dark:text-white">Cost {naira(o.total_cost)} · Contract value {naira(o.contract_value)} · Expected gross profit {naira(o.expected_profit)}{o.due_date ? ` · Due ${o.due_date}` : ''}{['paid', 'supplied'].includes(o.status) ? ` · Delivery: ${o.delivery_status.replace('_', ' ')}` : ''}</p>
+              {['paid', 'supplied'].includes(o.status) && (o.milestones ?? []).length > 0 && (
+                <div className="space-y-2 border-t border-border dark:border-[#1f3a2c] pt-2">
+                  <p className="text-xs font-bold text-ink dark:text-white">Milestones</p>
+                  {o.milestones.map((m: any) => {
+                    const r = rv[m.id] ?? { deduction: '', reason: '', note: '', reference: '' }
+                    const set = (patch: any) => setRv(x => ({ ...x, [m.id]: { ...r, ...patch } }))
+                    return (
+                      <div key={m.id} className="rounded-lg border border-border dark:border-[#1f3a2c] p-2 space-y-1.5 text-xs text-ink dark:text-white">
+                        <div className="flex justify-between gap-2"><span className="font-semibold">{m.name} ({m.percent}%) · {naira(m.amount)}</span><Badge variant={m.status === 'submitted' ? 'default' : 'secondary'}>{m.status}</Badge></div>
+                        {m.submit_note && <p className="text-muted">Contractor: {m.submit_note}{m.proof_url && <> · <a className="underline" href={m.proof_url} target="_blank" rel="noopener noreferrer">proof</a></>}</p>}
+                        {m.review_note && <p className="text-muted">Review note: {m.review_note}</p>}
+                        {m.status === 'submitted' && (
+                          <div className="space-y-1.5">
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                              <input className={field} type="number" min={0} placeholder="Deduction (₦, optional)" value={r.deduction} onChange={e => set({ deduction: e.target.value })} />
+                              <input className={field} placeholder="Reason for deduction" value={r.reason} onChange={e => set({ reason: e.target.value })} />
+                              <input className={field} placeholder="Note" value={r.note} onChange={e => set({ note: e.target.value })} />
+                            </div>
+                            <div className="flex gap-2">
+                              <Button size="sm" disabled={busy} onClick={() => milestoneAction(m.id, { action: 'approve', deduction: parseInt(r.deduction, 10) || 0, reason: r.reason, note: r.note }, 'Milestone approved')}>Approve</Button>
+                              <Button size="sm" variant="outline" disabled={busy} onClick={() => milestoneAction(m.id, { action: 'rework', note: r.note }, 'Sent back for rework')}>Send back</Button>
+                            </div>
+                          </div>
+                        )}
+                        {m.status === 'approved' && (
+                          <div className="flex gap-2 items-center">
+                            <span>Pay contractor {naira(m.amount - m.deduction)}{m.deduction > 0 ? ` (after ${naira(m.deduction)} deduction)` : ''}, due {m.due_date}</span>
+                            <input className={`${field} max-w-[14rem]`} placeholder="Payment reference" value={r.reference} onChange={e => set({ reference: e.target.value })} />
+                            <Button size="sm" disabled={busy} onClick={() => milestoneAction(m.id, { action: 'pay', reference: r.reference }, 'Payment recorded')}>Record payment</Button>
+                          </div>
+                        )}
+                        {m.status === 'paid' && <p className="text-muted">Paid {naira(m.paid_amount)} · reference {m.paid_reference}</p>}
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
               <div className="flex gap-2">
                 {['pending_payment', 'awaiting_confirmation', 'expired'].includes(o.status) && <Button size="sm" disabled={busy} onClick={() => orderAction(o, 'confirm')}>Confirm payment</Button>}
                 {['paid', 'supplied'].includes(o.status) && (['preparing', 'dispatched', 'delivered'] as const).filter(s => ['not_started', 'preparing', 'dispatched', 'delivered', 'confirmed'].indexOf(s) > ['not_started', 'preparing', 'dispatched', 'delivered', 'confirmed'].indexOf(o.delivery_status)).map(s => (
@@ -204,6 +247,7 @@ export function HousingAdmin() {
                 <input className={field} placeholder="Payment terms (optional)" value={c.paymentTerms} onChange={e => setC({ ...c, paymentTerms: e.target.value })} />
               </div>
               <textarea className={area} placeholder={'Materials, one per line:  name, unit, quantity\nCement, bag, 300\nSharp sand, trip, 10\nRoofing sheet, sheet, 100'} value={c.materialsText} onChange={e => setC({ ...c, materialsText: e.target.value })} />
+              <textarea className={`${area} h-20`} placeholder={'Payment milestones, one per line:  name, percent (must add up to 100)\nFoundation, 30\nWalls, 40\nRoof, 30\nLeave empty for a single 100% Completion milestone.'} value={c.milestonesText} onChange={e => setC({ ...c, milestonesText: e.target.value })} />
               <label className="flex items-center gap-2 text-sm text-ink dark:text-white"><input type="checkbox" checked={c.isPublished} onChange={e => setC({ ...c, isPublished: e.target.checked })} /> Published (contractors can see and order it)</label>
               <div className="flex gap-2"><Button type="submit" disabled={busy}>Save contract</Button>{c.code && <Button type="button" variant="outline" onClick={() => setC({ ...EMPTY_C })}>Clear</Button>}</div>
             </form>
@@ -228,6 +272,7 @@ export function HousingAdmin() {
             <form onSubmit={saveMerchant} className="space-y-3">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 <input className={field} placeholder="Merchant name" value={m.name} onChange={e => setM({ ...m, name: e.target.value })} />
+                <input className={`${field} md:col-span-3`} type="email" placeholder="Merchant login email (their DICO account, gives them the Merchant dashboard)" value={m.loginEmail} onChange={e => setM({ ...m, loginEmail: e.target.value })} />
                 <select className={field} value={m.state} onChange={e => setM({ ...m, state: e.target.value })}><option value="">State</option>{states.map(s => <option key={s}>{s}</option>)}</select>
                 <input className={field} placeholder="Phone" value={m.phone} onChange={e => setM({ ...m, phone: e.target.value })} />
                 <input className={field} placeholder="Bank name" value={m.bankName} onChange={e => setM({ ...m, bankName: e.target.value })} />

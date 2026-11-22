@@ -18,7 +18,9 @@ type Quote = {
   materials_cost: number; logistics_fee: number; delivery_fee: number; total_cost: number; contract_value: number; expected_profit: number
   completion_days: number; payment_due_days: number; estimated_due_date: string
 }
+type Milestone = { id: string; position: number; name: string; percent: number; amount: number; status: string; review_note: string | null; deduction: number; deduction_reason: string | null; due_date: string | null; paid_reference: string | null; paid_at: string | null }
 type Order = {
+  milestones: Milestone[]
   ref: string; status: string; delivery_status: string; materials_cost: number; logistics_fee: number; delivery_fee: number; total_cost: number; contract_value: number
   expected_profit: number; completion_days: number; payment_due_days: number; due_date: string | null; created_at: string; expires_at: string
   contract: { code: string; title: string } | null
@@ -30,6 +32,7 @@ const card = 'bg-white border border-mint-line rounded-xl p-5'
 const naira = (n: number) => (n < 0 ? '-₦' : '₦') + Math.abs(n).toLocaleString()
 const fmtDate = (s: string) => new Date(s.length === 10 ? s + 'T00:00:00' : s).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 const days = (n: number) => (n === 1 ? '1 day' : `${n} days`)
+const MS_STATUS: Record<string, string> = { pending: 'Not started', submitted: 'Submitted, waiting for DICO to review', rework: 'Sent back for rework', approved: 'Approved, payment due', paid: 'Paid' }
 const STATUS: Record<string, string> = {
   pending_payment: 'Waiting for your payment', awaiting_confirmation: 'Payment being confirmed', paid: 'Paid, materials being arranged',
   supplied: 'Materials supplied', cancelled: 'Cancelled', expired: 'Expired', rejected: 'Payment not found',
@@ -50,6 +53,7 @@ export function HousingContractor() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [copied, setCopied] = useState('')
+  const [drafts, setDrafts] = useState<Record<string, { note: string; proof: string }>>({})
 
   const loadAccess = useCallback(() => fetch('/api/housing/access').then(r => r.json()).then(setAccess).catch(() => setAccess({ active: false, expires_at: null, via: null, plans: [] })), [])
   const relock = useCallback(async () => { await loadAccess(); setError('Your Housing access has ended. Redeem a voucher to continue.') }, [loadAccess])
@@ -124,6 +128,19 @@ export function HousingContractor() {
       if (res.status === 402) return relock()
       if (!res.ok) throw new Error(d.error || 'Something went wrong')
       await Promise.all([loadOrders(), loadContracts()])
+    } catch (err: any) { setError(err.message) } finally { setBusy(false) }
+  }
+
+  async function submitMilestone(id: string) {
+    const d = drafts[id]; if (!d) return
+    setBusy(true); setError('')
+    try {
+      const res = await fetch(`/api/housing/milestones/${id}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ note: d.note, proofUrl: d.proof || undefined }) })
+      const r = await res.json()
+      if (res.status === 402) return relock()
+      if (!res.ok) throw new Error(r.error || 'Could not submit')
+      setDrafts(x => { const n = { ...x }; delete n[id]; return n })
+      await loadOrders()
     } catch (err: any) { setError(err.message) } finally { setBusy(false) }
   }
 
@@ -317,6 +334,39 @@ export function HousingContractor() {
                     </div>
                   )}
                   {o.delivery_status === 'confirmed' && <p className="text-xs text-forest font-semibold">You confirmed delivery. Next is the construction work, verified before payment.</p>}
+                </div>
+              )}
+              {(o.status === 'paid' || o.status === 'supplied') && o.milestones?.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-xs font-bold text-ink">Work and payment milestones</p>
+                  {o.milestones.map((m, idx) => {
+                    const prevDone = o.milestones.slice(0, idx).every(x => ['approved', 'paid'].includes(x.status))
+                    const canSubmit = o.delivery_status === 'confirmed' && prevDone && ['pending', 'rework'].includes(m.status)
+                    const d = drafts[m.id] ?? { note: '', proof: '' }
+                    return (
+                      <div key={m.id} className="rounded-lg border border-mint-line p-3 space-y-1.5">
+                        <div className="flex justify-between gap-2 text-sm"><span className="font-semibold text-ink">{m.name} ({m.percent}%)</span><span className="font-bold text-ink">{naira(m.amount)}</span></div>
+                        <p className="text-[11px] font-semibold text-muted">{MS_STATUS[m.status] ?? m.status}</p>
+                        {m.status === 'rework' && m.review_note && <p className="text-xs text-red-600">Sent back: {m.review_note}</p>}
+                        {(m.status === 'approved' || m.status === 'paid') && (
+                          <p className="text-xs text-ink">
+                            {m.deduction > 0 && <>Deduction {naira(m.deduction)} ({m.deduction_reason}). </>}You receive <b>{naira(m.amount - m.deduction)}</b>
+                            {m.due_date && m.status === 'approved' && <> by <b>{fmtDate(m.due_date)}</b></>}.
+                            {m.status === 'paid' && <> Paid{m.paid_at ? ` on ${fmtDate(m.paid_at)}` : ''}, reference {m.paid_reference}.</>}
+                          </p>
+                        )}
+                        {canSubmit && (
+                          <div className="space-y-2 pt-1">
+                            <textarea className={`${field} h-20 py-2`} placeholder="Describe the work you completed" value={d.note} onChange={e => setDrafts(x => ({ ...x, [m.id]: { ...d, note: e.target.value } }))} />
+                            <input className={field} placeholder="Link to photos or documents (optional, https://...)" value={d.proof} onChange={e => setDrafts(x => ({ ...x, [m.id]: { ...d, proof: e.target.value } }))} />
+                            <Button disabled={busy || d.note.trim().length < 5} onClick={() => submitMilestone(m.id)}>Submit for approval</Button>
+                          </div>
+                        )}
+                        {!canSubmit && m.status === 'pending' && o.delivery_status !== 'confirmed' && <p className="text-[11px] text-muted">Confirm delivery of your materials first.</p>}
+                      </div>
+                    )
+                  })}
+                  <p className="text-[11px] text-muted">Payment follows verified work. DICO approves each milestone before it is paid.</p>
                 </div>
               )}
               {o.status === 'expired' && <p className="text-sm text-muted">This order expired before it was paid. If you did pay, contact DICO with {o.ref}.</p>}

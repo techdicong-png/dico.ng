@@ -55,7 +55,7 @@ const accountLinks: NavLink[] = [
   { href: '/login', label: 'Logout', icon: LogOut, logout: true },
 ]
 
-export function Sidebar({ role, user, isDistributor = false, hasRoyalty = false, hasSupervision = false }: { role: string; user: any; isDistributor?: boolean; hasRoyalty?: boolean; hasSupervision?: boolean }) {
+export function Sidebar({ role, user, isDistributor = false, hasRoyalty = false, hasSupervision = false, hasMerchant = false }: { role: string; user: any; isDistributor?: boolean; hasRoyalty?: boolean; hasSupervision?: boolean; hasMerchant?: boolean }) {
   const pathname = usePathname()
 
   // Dynamic data from user object
@@ -72,6 +72,7 @@ export function Sidebar({ role, user, isDistributor = false, hasRoyalty = false,
   if (isDistributor) extraLinks.push({ href: '/vouchers', label: 'Vouchers', icon: Ticket })
   if (hasRoyalty) extraLinks.push({ href: '/royalty', label: 'Royalty', icon: Coins })
   if (hasSupervision) extraLinks.push({ href: '/supervision', label: 'Supervision', icon: Eye })
+  if (hasMerchant) extraLinks.push({ href: '/merchant', label: 'Merchant', icon: Store })
   const navLinks: NavLink[] = [...baseLinks, ...extraLinks]
 
   function closeSidebar() {
