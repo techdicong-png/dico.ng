@@ -19,6 +19,10 @@ export default async function HousingProjectsPage() {
     if (c.category) (cats[c.project_id] = cats[c.project_id] ?? new Set()).add(c.category)
   }
 
+  const { data: imgs } = await supabaseAdmin.from('housing_images').select('owner_id, url, caption').eq('owner_type', 'project').in('owner_id', (projects ?? []).map(p => p.id)).order('position')
+  const pics: Record<string, { url: string; caption: string | null }[]> = {}
+  for (const i of imgs ?? []) (pics[i.owner_id] = pics[i.owner_id] ?? []).push({ url: i.url, caption: i.caption })
+
   return (
     <div className="min-h-screen bg-sand pt-24 pb-12 px-4">
       <div className="max-w-3xl mx-auto">
@@ -36,6 +40,14 @@ export default async function HousingProjectsPage() {
                 <p className="text-xs text-muted">{[p.lga, p.state].filter(Boolean).join(', ')} · {p.status}</p>
                 <h2 className="font-serif text-xl font-black text-ink">{p.name}</h2>
               </div>
+              {(pics[p.id] ?? []).length > 0 && (
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+                  {pics[p.id].map(i => (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img key={i.url} src={i.url} alt={i.caption ?? p.name} loading="lazy" className="w-full h-32 object-cover rounded-lg border border-mint-line" />
+                  ))}
+                </div>
+              )}
               {p.description && <p className="text-sm text-muted">{p.description}</p>}
               <dl className="grid grid-cols-2 gap-3 text-sm">
                 {[['Land', p.land_size], ['Design', p.design_summary], ['Buildings', p.buildings_count], ['Size of each', p.construction_size], ['Purpose', p.purpose],

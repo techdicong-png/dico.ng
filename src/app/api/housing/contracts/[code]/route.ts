@@ -8,7 +8,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ code: st
   const { code } = await params
   const { data: c } = await supabaseAdmin
     .from('housing_contracts')
-    .select('code, title, design, size, category, volume, requirements, duration_days, contract_value, payment_days_after_completion, payment_terms, slots, housing_projects(name, state, lga, description), contract_materials(quantity, materials(name, unit))')
+    .select('id, code, title, design, size, category, volume, requirements, duration_days, contract_value, payment_days_after_completion, payment_terms, slots, housing_projects(name, state, lga, description), contract_materials(quantity, materials(name, unit))')
     .eq('code', code.toUpperCase().trim()).eq('is_published', true).maybeSingle()
   if (!c) return NextResponse.json({ error: 'Contract not found' }, { status: 404 })
 
@@ -20,7 +20,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ code: st
     return { name: x?.name, unit: x?.unit, quantity: Number(m.quantity) }
   }).sort((a: any, b: any) => String(a.name).localeCompare(String(b.name)))
 
+  const { data: imgs } = await supabaseAdmin.from('housing_images').select('url, caption').eq('owner_type', 'contract').eq('owner_id', (c as any).id).order('position')
   return NextResponse.json({
+    images: imgs ?? [],
     contract: { code: c.code, title: c.title, design: c.design, size: c.size, category: c.category, volume: c.volume, requirements: c.requirements, duration_days: c.duration_days, contract_value: c.contract_value,
                 payment_days_after_completion: c.payment_days_after_completion, payment_terms: c.payment_terms, project: p ?? null },
     materials: mats, merchants: merchants ?? [],

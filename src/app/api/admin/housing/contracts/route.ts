@@ -16,7 +16,7 @@ export async function GET(req: Request) {
 }
 
 const schema = z.object({
-  code: z.string().trim().min(3).max(40),
+  code: z.string().trim().max(40).optional(),   // empty = generate DHC-<state>-<project no>-<category>-<volume>
   title: z.string().trim().min(3).max(150),
   design: z.string().max(200).optional(),
   size: z.string().max(100).optional(),
@@ -74,11 +74,12 @@ export async function POST(req: Request) {
 
   const { data, error } = await supabaseAdmin.rpc('save_housing_contract', {
     p: {
-      code: d.code, title: d.title, design: d.design ?? '', size: d.size ?? '', category: d.category ?? '', volume: d.volume ?? '', requirements: d.requirements ?? '', project_id: d.projectId ?? '', project_name: d.projectName ?? '', state: d.state ?? '', lga: d.lga ?? '',
+      code: d.code ?? '', title: d.title, design: d.design ?? '', size: d.size ?? '', category: d.category ?? '', volume: d.volume ?? '', requirements: d.requirements ?? '', project_id: d.projectId ?? '', project_name: d.projectName ?? '', state: d.state ?? '', lga: d.lga ?? '',
       duration_days: d.durationDays, contract_value: d.contractValue, payment_days_after_completion: d.paymentDaysAfterCompletion,
       payment_terms: d.paymentTerms ?? '', slots: d.slots, is_published: d.isPublished, materials, milestones,
     },
   })
   if (error) return NextResponse.json({ error: rpcError(error.message) === 'Request failed' ? error.message : rpcError(error.message) }, { status: 400 })
-  return NextResponse.json({ success: true, id: data })
+  const { data: row } = await supabaseAdmin.from('housing_contracts').select('code').eq('id', data).single()
+  return NextResponse.json({ success: true, id: data, code: row?.code })
 }

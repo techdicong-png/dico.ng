@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { toast } from 'sonner'
 import { NIGERIA_DATA } from '@/data/nigeria'
+import { ImageManager } from '@/components/admin/ImageManager'
 
 const field = 'h-9 w-full rounded-lg border border-border bg-white dark:bg-[#0f1d16] dark:border-[#1f3a2c] dark:text-white px-3 text-sm outline-none focus:border-gold'
 const area = `${field} h-28 py-2 font-mono`
@@ -24,6 +25,7 @@ export function HousingAdmin() {
   const [merchants, setMerchants] = useState<any[]>([])
   const [projects, setProjects] = useState<any[]>([])
   const [p, setP] = useState({ ...EMPTY_P })
+  const [pics, setPics] = useState<{ type: 'project' | 'contract'; id: string; label: string } | null>(null)
   const [rv, setRv] = useState<Record<string, { deduction: string; reason: string; note: string; reference: string }>>({})
   const [c, setC] = useState({ ...EMPTY_C })
   const [m, setM] = useState({ ...EMPTY_M })
@@ -44,7 +46,7 @@ export function HousingAdmin() {
       const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       const d = await res.json()
       if (!res.ok) throw new Error(d.error || 'Request failed')
-      toast.success(ok); await load(); return true
+      toast.success(ok); await load(); return d
     } catch (e: any) { toast.error(e.message); return false } finally { setBusy(false) }
   }
 
@@ -56,10 +58,11 @@ export function HousingAdmin() {
       paymentDaysAfterCompletion: parseInt(c.paymentDays, 10), paymentTerms: c.paymentTerms, slots: parseInt(c.slots, 10),
       isPublished: c.isPublished, materialsText: c.materialsText, milestonesText: c.milestonesText,
     }, c.isPublished ? 'Contract saved and published' : 'Contract saved (not published)')
-    if (ok) setC({ ...EMPTY_C })
+    if (ok) { setPics({ type: 'contract', id: ok.id, label: ok.code }); toast.success(`Contract code: ${ok.code}`); setC({ ...EMPTY_C }) }
   }
   const editContract = (k: any) => {
     const pr = one(k.housing_projects)
+    setPics({ type: 'contract', id: k.id, label: k.code })
     setC({
       code: k.code, title: k.title, design: k.design ?? '', size: k.size ?? '', category: k.category ?? '', volume: k.volume ?? '', requirements: k.requirements ?? '', projectId: k.project_id ?? '', projectName: pr?.name ?? '', state: pr?.state ?? '', lga: pr?.lga ?? '',
       durationDays: String(k.duration_days), contractValue: String(k.contract_value), paymentDays: String(k.payment_days_after_completion), slots: String(k.slots),
@@ -77,9 +80,10 @@ export function HousingAdmin() {
       buildingsCount: p.buildingsCount ? parseInt(p.buildingsCount, 10) : undefined, constructionSize: p.constructionSize, purpose: p.purpose,
       startDate: p.startDate, completionDate: p.completionDate, drawingsUrl: p.drawingsUrl, isPublished: p.isPublished,
     }, p.isPublished ? 'Project saved and published' : 'Project saved (not published)')
-    if (ok) setP({ ...EMPTY_P })
+    if (ok) { setPics({ type: 'project', id: ok.id, label: p.name }); setP({ ...EMPTY_P }) }
   }
   const editProject = (x: any) => {
+    setPics({ type: 'project', id: x.id, label: x.name })
     setP({ name: x.name, state: x.state, lga: x.lga ?? '', description: x.description ?? '', status: x.status, landSize: x.land_size ?? '', designSummary: x.design_summary ?? '',
            buildingsCount: x.buildings_count ? String(x.buildings_count) : '', constructionSize: x.construction_size ?? '', purpose: x.purpose ?? '',
            startDate: x.start_date ?? '', completionDate: x.completion_date ?? '', drawingsUrl: x.drawings_url ?? '', isPublished: x.is_published })
@@ -212,10 +216,11 @@ export function HousingAdmin() {
               <div className="flex gap-2"><Button type="submit" disabled={busy}>Save project</Button>{p.name && <Button type="button" variant="outline" onClick={() => setP({ ...EMPTY_P })}>Clear</Button>}</div>
             </form>
           </CardContent></Card>
+          {pics?.type === 'project' && <ImageManager key={pics.id} ownerType="project" ownerId={pics.id} label={pics.label} />}
           <div className="space-y-2">
             {projects.map(x => (
               <Card key={x.id} className={box}><CardContent className="p-3 flex items-start justify-between gap-3">
-                <div className="min-w-0"><p className="text-sm font-semibold text-ink dark:text-white">{x.name}</p><p className="text-xs text-muted">{[x.lga, x.state].filter(Boolean).join(', ')} · {x.status}{x.land_size ? ` · ${x.land_size}` : ''}</p></div>
+                <div className="min-w-0"><p className="text-sm font-semibold text-ink dark:text-white">#{String(x.project_no ?? '').padStart(3, '0')} · {x.name}</p><p className="text-xs text-muted">{[x.lga, x.state].filter(Boolean).join(', ')} · {x.status}{x.land_size ? ` · ${x.land_size}` : ''}</p></div>
                 <div className="flex items-center gap-2 shrink-0"><Badge variant={x.is_published ? 'default' : 'secondary'}>{x.is_published ? 'Published' : 'Draft'}</Badge><Button size="sm" variant="outline" onClick={() => editProject(x)}>Edit</Button></div>
               </CardContent></Card>
             ))}
@@ -229,11 +234,11 @@ export function HousingAdmin() {
             <h2 className="font-bold text-ink dark:text-white">{c.code && contracts.some(k => k.code === c.code.toUpperCase()) ? 'Edit contract' : 'New contract'}</h2>
             <form onSubmit={saveContract} className="space-y-3">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <input className={field} placeholder="Contract code (e.g. HC-ED-0001)" value={c.code} onChange={e => setC({ ...c, code: e.target.value.toUpperCase() })} />
+                <input className={field} placeholder="Contract code (leave empty to generate one)" value={c.code} onChange={e => setC({ ...c, code: e.target.value.toUpperCase() })} />
                 <input className={`${field} md:col-span-2`} placeholder="Title (e.g. 2-bedroom bungalow)" value={c.title} onChange={e => setC({ ...c, title: e.target.value })} />
                 <input className={field} placeholder="Design" value={c.design} onChange={e => setC({ ...c, design: e.target.value })} />
                 <input className={field} placeholder="Size (e.g. 80 sqm)" value={c.size} onChange={e => setC({ ...c, size: e.target.value })} />
-                <input className={field} placeholder="Category (e.g. Foundation and substructure)" value={c.category} onChange={e => setC({ ...c, category: e.target.value })} />
+                <input className={field} list="housing-cats" placeholder="Category (choose or type)" value={c.category} onChange={e => setC({ ...c, category: e.target.value })} /><datalist id="housing-cats"><option value="Foundation and substructure" /><option value="Blockwork and superstructure" /><option value="Roofing and structural timber" /><option value="Electrical installations" /><option value="Plumbing installations" /><option value="Doors, windows and fittings" /><option value="Plastering and screeding" /><option value="Tiling and finishing" /><option value="Painting and decoration" /><option value="Complete building construction" /></datalist>
                 <input className={field} placeholder="Volume (e.g. Package 1 of 3)" value={c.volume} onChange={e => setC({ ...c, volume: e.target.value })} />
                 <input className={field} placeholder="Contractor requirements" value={c.requirements} onChange={e => setC({ ...c, requirements: e.target.value })} />
                 <select className={`${field} md:col-span-3`} value={c.projectId} onChange={e => setC({ ...c, projectId: e.target.value })}><option value="">Project: choose an announced project (or type a new name below)</option>{projects.map(x => <option key={x.id} value={x.id}>{x.name} · {x.state}</option>)}</select>
@@ -252,6 +257,7 @@ export function HousingAdmin() {
               <div className="flex gap-2"><Button type="submit" disabled={busy}>Save contract</Button>{c.code && <Button type="button" variant="outline" onClick={() => setC({ ...EMPTY_C })}>Clear</Button>}</div>
             </form>
           </CardContent></Card>
+          {pics?.type === 'contract' && <ImageManager key={pics.id} ownerType="contract" ownerId={pics.id} label={pics.label} />}
           <div className="space-y-2">
             {contracts.map(k => { const p = one(k.housing_projects); return (
               <Card key={k.id} className={box}><CardContent className="p-3 flex items-start justify-between gap-3">

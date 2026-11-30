@@ -7,8 +7,9 @@ import { Button } from '@/components/ui/button'
 type Plan = { denomination: number; days: number; price: number | null }
 type Access = { active: boolean; expires_at: string | null; via: string | null; plans: Plan[] }
 type Project = { name: string; state: string; lga: string | null; description?: string | null } | null
-type Row = { code: string; title: string; category: string | null; volume: string | null; design: string | null; size: string | null; duration_days: number; contract_value: number; payment_days_after_completion: number; slots_left: number; project: Project }
+type Row = { image: string | null; code: string; title: string; category: string | null; volume: string | null; design: string | null; size: string | null; duration_days: number; contract_value: number; payment_days_after_completion: number; slots_left: number; project: Project }
 type Detail = {
+  images: { url: string; caption: string | null }[]
   contract: { code: string; title: string; design: string | null; size: string | null; category: string | null; volume: string | null; requirements: string | null; duration_days: number; contract_value: number; payment_days_after_completion: number; payment_terms: string | null; project: Project }
   materials: { name: string; unit: string; quantity: number }[]
   merchants: { id: string; name: string; state: string; logistics_fee: number; delivery_percent: number }[]
@@ -191,6 +192,15 @@ export function HousingContractor() {
           {c.requirements && <p className="text-xs text-muted">Contractor requirements: {c.requirements}</p>}
         </div>
 
+        {detail.images?.length > 0 && (
+          <div className="grid grid-cols-2 gap-2">
+            {detail.images.map(i => (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img key={i.url} src={i.url} alt={i.caption ?? c.title} loading="lazy" className="w-full h-36 object-cover rounded-xl border border-mint-line" />
+            ))}
+          </div>
+        )}
+
         <div className={`${card} space-y-2`}>
           <h3 className="font-bold text-ink text-sm">Materials required</h3>
           <div className="overflow-x-auto"><table className="w-full text-sm text-ink">
@@ -265,7 +275,7 @@ export function HousingContractor() {
           {rows.map(r => (
             <button key={r.code} onClick={() => open(r.code)} disabled={r.slots_left === 0} className={`${card} w-full text-left space-y-1 ${r.slots_left === 0 ? 'opacity-60' : 'hover:border-gold'}`}>
               <div className="flex items-start justify-between gap-2">
-                <div><p className="text-[11px] text-muted">{r.code}{r.project ? ` · ${r.project.state}` : ''}</p><p className="font-semibold text-ink">{r.title}</p></div>
+                <div className="flex gap-3 min-w-0">{r.image && /* eslint-disable-next-line @next/next/no-img-element */ <img src={r.image} alt="" loading="lazy" className="w-16 h-16 object-cover rounded-lg shrink-0" />}<div><p className="text-[11px] text-muted">{r.code}{r.project ? ` · ${r.project.state}` : ''}</p><p className="font-semibold text-ink">{r.title}</p></div></div>
                 <p className="font-bold text-ink shrink-0">{naira(r.contract_value)}</p>
               </div>
               <p className="text-xs text-muted">{[r.category, r.volume, r.design, r.size].filter(Boolean).join(' · ')} · {days(r.duration_days)} build · {r.slots_left === 0 ? 'fully taken' : `${r.slots_left} available`}</p>

@@ -15,5 +15,8 @@ export async function GET() {
     count[c.project_id] = (count[c.project_id] ?? 0) + 1
     if (c.category) (cats[c.project_id] = cats[c.project_id] ?? new Set()).add(c.category)
   }
-  return NextResponse.json({ projects: (projects ?? []).map(p => ({ ...p, contracts: count[p.id] ?? 0, categories: [...(cats[p.id] ?? [])] })) })
+  const { data: imgs } = await supabaseAdmin.from('housing_images').select('owner_id, url, caption').eq('owner_type', 'project').in('owner_id', (projects ?? []).map(p => p.id)).order('position')
+  const pics: Record<string, { url: string; caption: string | null }[]> = {}
+  for (const i of imgs ?? []) (pics[i.owner_id] = pics[i.owner_id] ?? []).push({ url: i.url, caption: i.caption })
+  return NextResponse.json({ projects: (projects ?? []).map(p => ({ ...p, contracts: count[p.id] ?? 0, categories: [...(cats[p.id] ?? [])], images: pics[p.id] ?? [] })) })
 }
